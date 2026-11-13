@@ -1,7 +1,10 @@
-package yeyodra;
+package view;
+
+import model.Game;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -9,20 +12,18 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 
 /**
- * Ambil gambar dari Steam CDN berdasarkan AppID (sama seperti Novella).
- * Card carousel memakai gambar landscape.
+ * VIEW helper - ambil gambar cover dari Steam CDN berdasarkan AppID.
  */
-public class Steam {
+public final class SteamImage {
 
     private static final String CDN = "https://cdn.akamai.steamstatic.com/steam/apps/";
 
-    /**
-     * Daftar URL gambar landscape untuk sebuah game (dicoba berurutan).
-     * Berdasarkan AppID (seperti Novella), lalu URL asli dari Hydra sebagai
-     * cadangan supaya game baru tetap tampil.
-     */
-    public static String[] cardUrls(Game g) {
-        String appId = g.appId;
+    private SteamImage() {
+    }
+
+    /** Daftar URL landscape untuk sebuah game (dicoba berurutan). */
+    public static String[] cardUrls(Game game) {
+        String appId = game.getAppId();
         String[] utama = {
                 CDN + appId + "/capsule_616x353.jpg",
                 CDN + appId + "/header.jpg",
@@ -30,8 +31,8 @@ public class Steam {
         };
         java.util.List<String> list = new java.util.ArrayList<>();
         for (String u : utama) list.add(u);
-        if (g.coverUrl != null && !g.coverUrl.isBlank()) list.add(g.coverUrl);
-        if (g.libraryImageUrl != null && !g.libraryImageUrl.isBlank()) list.add(g.libraryImageUrl);
+        if (game.getCoverUrl() != null && !game.getCoverUrl().isBlank()) list.add(game.getCoverUrl());
+        if (game.getLibraryImageUrl() != null && !game.getLibraryImageUrl().isBlank()) list.add(game.getLibraryImageUrl());
         return list.toArray(new String[0]);
     }
 
@@ -49,7 +50,7 @@ public class Steam {
                         .GET().build();
                 HttpResponse<byte[]> resp = client.send(req, HttpResponse.BodyHandlers.ofByteArray());
                 if (resp.statusCode() == 200 && resp.body().length > 0) {
-                    BufferedImage img = ImageIO.read(new java.io.ByteArrayInputStream(resp.body()));
+                    BufferedImage img = ImageIO.read(new ByteArrayInputStream(resp.body()));
                     if (img != null) return img;
                 }
             } catch (Exception ignored) {

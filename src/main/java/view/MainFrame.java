@@ -1,6 +1,14 @@
-package yeyodra;
+package view;
+
+import model.Game;
+import service.GameService;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Component;
 
 import javax.swing.BorderFactory;
+import javax.swing.JComboBox;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -40,13 +48,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * UI aplikasi Yeyodra:
- *  - Tab "Home"       : card carousel "Hot now" (data dari database).
- *  - Tab "Kelola Game": tabel + form untuk CRUD (Create/Read/Update/Delete).
+ * VIEW - jendela utama (Swing).
+ *  - "Home"        : card carousel "Hot now" (data dari GameService).
+ *  - "Kelola Game" : tabel + form untuk CRUD.
  *
- * Gambar kartu diambil dari Steam CDN berdasarkan AppID.
+ * View tidak menyentuh database; semua aksi diteruskan ke GameService.
  */
-public class GameCarousel extends JFrame {
+@Component
+@Lazy
+public class MainFrame extends JFrame {
 
     private static final int PER_PAGE = 4;
     private static final int GAP = 16;
@@ -58,7 +68,7 @@ public class GameCarousel extends JFrame {
     private static final Color DIM = new Color(0x9a9ba4);
     private static final Color TEAL = new Color(0x16b195);
 
-    private final GameRepository repo = new GameRepository();
+    private final GameService gameService;
 
     // ---- Home ----
     private final JPanel cardsRow = new JPanel(null) {
@@ -83,9 +93,16 @@ public class GameCarousel extends JFrame {
     private final JTextArea fDesc = new JTextArea(3, 20);
     private final JTextField fExe = new JTextField();
     private final JLabel preview = new JLabel("Preview gambar", JLabel.CENTER);
-    private int selectedId = -1; // -1 = mode tambah baru
+    private int selectedId = -1;
 
-    public GameCarousel() {
+    // Fitur pencarian & filter genre
+    private static final String ALL_GENRES = "(Semua genre)";
+    private final JTextField searchField = new JTextField();
+    private final JComboBox<String> genreFilter = new JComboBox<>();
+
+    public MainFrame(GameService gameService) {
+        this.gameService = gameService;
+
         setTitle("Yeyodra");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setSize(1180, 680);
@@ -117,11 +134,8 @@ public class GameCarousel extends JFrame {
         root.add(content, BorderLayout.CENTER);
         setContentPane(root);
         setNavActive(navHome, navManage, true);
-        if ("manage".equals(System.getenv("YEYODRA_TAB"))) {
-            cl.show(content, "manage");
-            setNavActive(navHome, navManage, false);
-        }
 
+        refreshGenres();
         reloadHome();
         reloadTable();
         clearForm();
@@ -156,7 +170,7 @@ public class GameCarousel extends JFrame {
     }
 
     // =====================================================================
-    //  HOME  (carousel Hot now)
+    //  HOME (carousel)
     // =====================================================================
 
     private JPanel buildHome() {
@@ -164,7 +178,6 @@ public class GameCarousel extends JFrame {
         root.setBackground(BG);
         root.setBorder(BorderFactory.createEmptyBorder(18, 40, 24, 40));
 
-        // -- header: judul + pager + panah --
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
         header.setBorder(BorderFactory.createEmptyBorder(6, 0, 16, 0));
@@ -212,9 +225,8 @@ public class GameCarousel extends JFrame {
         return Math.max(0, (int) Math.ceil(homeGames.size() / (double) PER_PAGE) - 1);
     }
 
-    /** Muat ulang kartu dari database. */
     private void reloadHome() {
-        homeGames = repo.findAll();
+        homeGames = gameService.getAllGames();
         page = 0;
         refreshCards();
     }
@@ -248,7 +260,7 @@ public class GameCarousel extends JFrame {
     }
 
     // =====================================================================
-    //  KELOLA GAME  (CRUD)
+    //  KELOLA GAME (CRUD)
     // =====================================================================
 
     private JPanel buildManage() {
@@ -256,7 +268,6 @@ public class GameCarousel extends JFrame {
         root.setBackground(BG);
         root.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
 
-        // Toolbar atas
         JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         toolbar.setOpaque(false);
         JLabel t = new JLabel("KELOLA GAME");
@@ -266,15 +277,37 @@ public class GameCarousel extends JFrame {
         JButton btnRefresh = new JButton("Refresh");
         styleButton(btnNew);
         styleButton(btnRefresh);
-        btnNew.addActionListener(e -> { clearForm(); });
+        btnNew.addActionListener(e -> clearForm());
         btnRefresh.addActionListener(e -> reloadTable());
         toolbar.add(t);
         toolbar.add(Box.createHorizontalStrut(20));
         toolbar.add(btnNew);
         toolbar.add(btnRefresh);
+
+        toolbar.add(Box.createHorizontalStrut(24));
+        JLabel cariLabel = new JLabel("Cari:");
+        cariLabel.setForeground(DIM);
+        toolbar.add(cariLabel);
+        searchField.setPreferredSize(new Dimension(190, 28));
+        styleField(searchField);
+        searchField.setToolTipText("Cari judul game...");
+        toolbar.add(searchField);
+
+        JLabel genreLabel = new JLabel("Genre:");
+        genreLabel.setForeground(DIM);
+        toolbar.add(genreLabel);
+        genreFilter.setPreferredSize(new Dimension(150, 28));
+        toolbar.add(genreFilter);
+
+        searchField.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { reloadTable(); }
+            @Override public void removeUpdate(DocumentEvent e) { reloadTable(); }
+            @Override public void changedUpdate(DocumentEvent e) { reloadTable(); }
+        });
+        genreFilter.addActionListener(e -> reloadTable());
+
         root.add(toolbar, BorderLayout.NORTH);
 
-        // Tabel (kiri)
         table.setRowHeight(26);
         table.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         table.setBackground(PANEL);
@@ -296,7 +329,6 @@ public class GameCarousel extends JFrame {
                 javax.swing.border.TitledBorder.DEFAULT_JUSTIFICATION,
                 javax.swing.border.TitledBorder.DEFAULT_POSITION, null, DIM));
 
-        // Form (kanan)
         JPanel form = buildForm();
         form.setPreferredSize(new Dimension(380, 0));
 
@@ -366,7 +398,6 @@ public class GameCarousel extends JFrame {
         form.add(exeRow);
         form.add(Box.createVerticalStrut(10));
 
-        // Preview gambar
         preview.setPreferredSize(new Dimension(340, 160));
         preview.setMaximumSize(new Dimension(Integer.MAX_VALUE, 170));
         preview.setAlignmentX(LEFT_ALIGNMENT);
@@ -377,7 +408,6 @@ public class GameCarousel extends JFrame {
         form.add(preview);
         form.add(Box.createVerticalStrut(10));
 
-        // Tombol aksi
         JPanel buttons = new JPanel(new GridLayout(0, 2, 8, 8));
         buttons.setOpaque(false);
         buttons.setAlignmentX(LEFT_ALIGNMENT);
@@ -420,12 +450,34 @@ public class GameCarousel extends JFrame {
         f.setAlignmentX(LEFT_ALIGNMENT);
     }
 
-    // ----- Tabel <-> form -----
-
     private void reloadTable() {
+        String keyword = searchField.getText().trim();
+        String genre = "";
+        Object sel = genreFilter.getSelectedItem();
+        if (sel != null && !ALL_GENRES.equals(sel.toString())) {
+            genre = sel.toString();
+        }
         tableModel.setRowCount(0);
-        for (Game g : repo.findAll()) {
-            tableModel.addRow(new Object[]{g.id, g.appId, g.title, g.genre, g.exePath});
+        for (Game g : gameService.searchGames(keyword, genre)) {
+            tableModel.addRow(new Object[]{g.getId(), g.getAppId(), g.getTitle(), g.getGenre(), g.getExePath()});
+        }
+    }
+
+    /** Isi ulang dropdown genre dari data terbaru. */
+    private void refreshGenres() {
+        Object current = genreFilter.getSelectedItem();
+        genreFilter.removeAllItems();
+        genreFilter.addItem(ALL_GENRES);
+        for (String g : gameService.getAllGenres()) {
+            genreFilter.addItem(g);
+        }
+        if (current != null) {
+            for (int i = 0; i < genreFilter.getItemCount(); i++) {
+                if (genreFilter.getItemAt(i).equals(current.toString())) {
+                    genreFilter.setSelectedIndex(i);
+                    break;
+                }
+            }
         }
     }
 
@@ -434,20 +486,15 @@ public class GameCarousel extends JFrame {
         int row = table.getSelectedRow();
         if (row < 0) return;
         int id = Integer.parseInt(String.valueOf(tableModel.getValueAt(row, 0)));
-        Game g = findById(id);
+        Game g = gameService.getGame(id);
         if (g == null) return;
-        selectedId = g.id;
-        fAppId.setText(g.appId);
-        fTitle.setText(g.title);
-        fGenre.setText(g.genre);
-        fDesc.setText(g.description);
-        fExe.setText(g.exePath);
+        selectedId = g.getId();
+        fAppId.setText(g.getAppId());
+        fTitle.setText(g.getTitle());
+        fGenre.setText(g.getGenre());
+        fDesc.setText(g.getDescription());
+        fExe.setText(g.getExePath());
         loadPreview();
-    }
-
-    private Game findById(int id) {
-        for (Game g : repo.findAll()) if (g.id == id) return g;
-        return null;
     }
 
     private void clearForm() {
@@ -463,35 +510,34 @@ public class GameCarousel extends JFrame {
         fTitle.requestFocus();
     }
 
-    // ----- CRUD actions -----
-
     private void saveGame() {
-        String appId = fAppId.getText().trim();
-        String title = fTitle.getText().trim();
-        if (appId.isEmpty() || title.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Steam AppID dan Judul wajib diisi.",
-                    "Peringatan", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
         Game g = new Game();
-        g.id = selectedId;
-        g.appId = appId;
-        g.title = title;
-        g.genre = fGenre.getText().trim();
-        g.description = fDesc.getText().trim();
-        g.exePath = fExe.getText().trim();
-
-        if (selectedId < 0) {
-            repo.insert(g);
-        } else {
-            repo.update(g);
+        g.setId(selectedId);
+        g.setAppId(fAppId.getText().trim());
+        g.setTitle(fTitle.getText().trim());
+        g.setGenre(fGenre.getText().trim());
+        g.setDescription(fDesc.getText().trim());
+        g.setExePath(fExe.getText().trim());
+        try {
+            if (selectedId < 0) {
+                gameService.addGame(g);
+            } else {
+                gameService.updateGame(g);
+            }
+            refreshGenres();
+            reloadTable();
+            reloadHome();
+            clearForm();
+            JOptionPane.showMessageDialog(this,
+                    selectedId < 0 ? "Game ditambahkan." : "Game diperbarui.",
+                    "Info", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this, ex.getMessage(),
+                    "Peringatan", JOptionPane.WARNING_MESSAGE);
+        } catch (RuntimeException ex) {
+            JOptionPane.showMessageDialog(this, "Gagal menyimpan: " + ex.getMessage(),
+                    "Error", JOptionPane.ERROR_MESSAGE);
         }
-        reloadTable();
-        reloadHome();
-        clearForm();
-        JOptionPane.showMessageDialog(this,
-                selectedId < 0 ? "Game ditambahkan." : "Game diperbarui.",
-                "Info", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void deleteGame() {
@@ -503,7 +549,8 @@ public class GameCarousel extends JFrame {
         int ok = JOptionPane.showConfirmDialog(this, "Hapus game ini dari database?",
                 "Konfirmasi", JOptionPane.YES_NO_OPTION);
         if (ok == JOptionPane.YES_OPTION) {
-            repo.delete(selectedId);
+            gameService.deleteGame(selectedId);
+            refreshGenres();
             reloadTable();
             reloadHome();
             clearForm();
@@ -542,8 +589,6 @@ public class GameCarousel extends JFrame {
         }
     }
 
-    // ----- Preview gambar (dari AppID via Steam CDN) -----
-
     private void loadPreview() {
         String appId = fAppId.getText().trim();
         if (appId.isEmpty()) {
@@ -556,7 +601,7 @@ public class GameCarousel extends JFrame {
         preview.setText("Memuat gambar\u2026");
         new SwingWorker<BufferedImage, Void>() {
             @Override protected BufferedImage doInBackground() {
-                return Steam.load(Steam.cardUrls(g));
+                return SteamImage.load(SteamImage.cardUrls(g));
             }
             @Override protected void done() {
                 try {
@@ -600,7 +645,7 @@ public class GameCarousel extends JFrame {
             final Game target = g;
             new SwingWorker<BufferedImage, Void>() {
                 @Override protected BufferedImage doInBackground() {
-                    return Steam.load(Steam.cardUrls(target));
+                    return SteamImage.load(SteamImage.cardUrls(target));
                 }
                 @Override protected void done() {
                     try { if (game == target) { img = get(); repaint(); } }
@@ -644,11 +689,11 @@ public class GameCarousel extends JFrame {
 
             g2.setColor(Color.WHITE);
             g2.setFont(new Font("Segoe UI", Font.BOLD, 15));
-            g2.drawString(game.title, 12, h - 16);
-            if (game.genre != null && !game.genre.isEmpty()) {
+            g2.drawString(game.getTitle(), 12, h - 16);
+            if (game.getGenre() != null && !game.getGenre().isEmpty()) {
                 g2.setColor(TEAL);
                 g2.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-                g2.drawString(game.genre, 12, h - 34);
+                g2.drawString(game.getGenre(), 12, h - 34);
             }
             g2.dispose();
 

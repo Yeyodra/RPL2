@@ -1,15 +1,15 @@
-# Compiled output
-bin/
-*.class
+# Maven build output
+target/
 
 # Database SQLite (dibuat otomatis saat run)
 game.db
 game.db-journal
 
-# Driver (di-download otomatis oleh run.bat)
-lib/
+# NetBeans
+nbproject/private/
+.build/
 
-# Editor / OS
+# IDE / OS
 .idea/
 .vscode/
 *.iml
