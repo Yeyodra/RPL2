@@ -1,0 +1,94 @@
+<!-- Created with Jaspersoft Studio version 7.0.8.final using JasperReports Library version 7.0.8-6f896111  -->
+<jasperReport name="Report_yeyodra" language="java" pageWidth="595" pageHeight="842" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="82e11181-1b38-4096-befd-8be4ac9b51ba">
+	<property name="com.jaspersoft.studio.data.sql.tables" value=""/>
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="Report Yeyodra"/>
+	<query language="SQL"><![CDATA[SELECT id, app_id, title, genre, exe_path FROM game ORDER BY id]]></query>
+	<field name="id" class="java.lang.Integer">
+		<property name="com.jaspersoft.studio.field.name" value="id"/>
+		<property name="com.jaspersoft.studio.field.label" value="id"/>
+		<property name="com.jaspersoft.studio.field.tree.path" value="game"/>
+	</field>
+	<field name="app_id" class="java.lang.String">
+		<property name="com.jaspersoft.studio.field.name" value="app_id"/>
+		<property name="com.jaspersoft.studio.field.label" value="app_id"/>
+		<property name="com.jaspersoft.studio.field.tree.path" value="game"/>
+	</field>
+	<field name="title" class="java.lang.String">
+		<property name="com.jaspersoft.studio.field.name" value="title"/>
+		<property name="com.jaspersoft.studio.field.label" value="title"/>
+		<property name="com.jaspersoft.studio.field.tree.path" value="game"/>
+	</field>
+	<field name="genre" class="java.lang.String">
+		<property name="com.jaspersoft.studio.field.name" value="genre"/>
+		<property name="com.jaspersoft.studio.field.label" value="genre"/>
+		<property name="com.jaspersoft.studio.field.tree.path" value="game"/>
+	</field>
+	<field name="exe_path" class="java.lang.Object">
+		<property name="com.jaspersoft.studio.field.name" value="exe_path"/>
+		<property name="com.jaspersoft.studio.field.label" value="exe_path"/>
+		<property name="com.jaspersoft.studio.field.tree.path" value="game"/>
+	</field>
+	<background/>
+	<title height="72">
+		<element kind="frame" uuid="055f69c0-8876-43c0-8460-b0d64470d674" x="-20" y="-20" width="595" height="92" backcolor="#006699" mode="Opaque">
+			<element kind="staticText" uuid="c6362823-06af-4a72-821c-dac7575f8a75" x="20" y="20" width="260" height="43" forecolor="#FFFFFF" fontSize="34.0" bold="true">
+				<text><![CDATA[YEYODRA]]></text>
+			</element>
+			<element kind="staticText" uuid="b6fee224-5a87-4f68-bb56-1d2b22ecf010" x="355" y="43" width="220" height="20" forecolor="#FFFFFF" fontSize="14.0" bold="false" hTextAlign="Right">
+				<text><![CDATA[Laporan Daftar Game]]></text>
+			</element>
+		</element>
+	</title>
+	<pageHeader height="13"/>
+	<columnHeader height="24">
+		<element kind="line" uuid="4deca7dd-ce5e-4e98-8a79-8663827e4d8f" x="0" y="23" width="555" height="1" forecolor="#666666"/>
+		<element kind="staticText" uuid="c7ab313a-3375-4189-a3df-f76e78d85016" x="0" y="0" width="40" height="22" forecolor="#006699" backcolor="#E6E6E6" mode="Opaque" fontSize="12.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<text><![CDATA[ID]]></text>
+		</element>
+		<element kind="staticText" uuid="0a937ccb-89b8-46fe-a5dc-a54126a3739a" x="40" y="0" width="85" height="22" forecolor="#006699" backcolor="#E6E6E6" mode="Opaque" fontSize="12.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<text><![CDATA[App ID]]></text>
+		</element>
+		<element kind="staticText" uuid="8e00928f-33ea-48c9-8dfd-74272aa5ea28" x="125" y="0" width="180" height="22" forecolor="#006699" backcolor="#E6E6E6" mode="Opaque" fontSize="12.0" bold="true" hTextAlign="Left" vTextAlign="Middle">
+			<text><![CDATA[Judul Game]]></text>
+		</element>
+		<element kind="staticText" uuid="c4e8a0bd-3a98-4183-af53-6f4321e46233" x="305" y="0" width="90" height="22" forecolor="#006699" backcolor="#E6E6E6" mode="Opaque" fontSize="12.0" bold="true" hTextAlign="Center" vTextAlign="Middle">
+			<text><![CDATA[Genre]]></text>
+		</element>
+		<element kind="staticText" uuid="36f94a87-d79a-41bc-98c0-e321e78722e9" x="395" y="0" width="160" height="22" forecolor="#006699" backcolor="#E6E6E6" mode="Opaque" fontSize="12.0" bold="true" hTextAlign="Left" vTextAlign="Middle">
+			<text><![CDATA[Path EXE]]></text>
+		</element>
+	</columnHeader>
+	<detail>
+		<band height="24">
+			<element kind="line" uuid="f5b274af-d543-4a24-8558-f7ce0d3be5c2" x="0" y="23" width="555" height="1" positionType="FixRelativeToBottom" forecolor="#CCCCCC"/>
+			<element kind="textField" uuid="45a54af0-6c31-4d80-a4cf-ac9492c72bcd" x="0" y="2" width="40" height="20" fontSize="11.0" textAdjust="StretchHeight" hTextAlign="Center" vTextAlign="Middle">
+				<expression><![CDATA[$F{id}]]></expression>
+			</element>
+			<element kind="textField" uuid="56674c3d-bf9c-4ff4-a52f-65803b9f7eda" x="40" y="2" width="85" height="20" fontSize="11.0" textAdjust="StretchHeight" hTextAlign="Center" vTextAlign="Middle">
+				<expression><![CDATA[$F{app_id}]]></expression>
+			</element>
+			<element kind="textField" uuid="b1cb9efa-c20f-418f-a366-44e4e3fb1f11" x="125" y="2" width="180" height="20" fontSize="11.0" textAdjust="StretchHeight" hTextAlign="Left" vTextAlign="Middle">
+				<expression><![CDATA[$F{title}]]></expression>
+			</element>
+			<element kind="textField" uuid="259b74a4-019f-4b6a-980d-b951a14b6ecb" x="305" y="2" width="90" height="20" fontSize="11.0" textAdjust="StretchHeight" hTextAlign="Center" vTextAlign="Middle">
+				<expression><![CDATA[$F{genre} == null || $F{genre}.isBlank() ? "-" : $F{genre}]]></expression>
+			</element>
+			<element kind="textField" uuid="2cde0c85-7fd6-4e75-a882-ce9f340d3667" x="395" y="2" width="160" height="20" fontSize="11.0" textAdjust="StretchHeight" hTextAlign="Left" vTextAlign="Middle">
+				<expression><![CDATA[$F{exe_path} == null || $F{exe_path}.toString().isBlank() ? "-" : $F{exe_path}]]></expression>
+			</element>
+		</band>
+	</detail>
+	<columnFooter/>
+	<pageFooter height="17">
+		<element kind="textField" uuid="e98f8f66-8d83-408d-91ce-0b61169321cd" x="0" y="4" width="515" height="13" backcolor="#E6E6E6" mode="Opaque" hTextAlign="Right">
+			<expression><![CDATA["Page "+$V{PAGE_NUMBER}+" of"]]></expression>
+		</element>
+		<element kind="textField" uuid="0e7902ff-4f8d-4788-9059-7627d8045216" x="515" y="4" width="40" height="13" backcolor="#E6E6E6" mode="Opaque" evaluationTime="Report">
+			<expression><![CDATA[" " + $V{PAGE_NUMBER}]]></expression>
+		</element>
+		<element kind="textField" uuid="15be29db-140f-4d0f-8665-56a30f565bd6" x="0" y="4" width="150" height="13" pattern="EEEEE dd MMMMM yyyy">
+			<expression><![CDATA[new java.util.Date()]]></expression>
+		</element>
+	</pageFooter>
+	<summary/>
+</jasperReport>

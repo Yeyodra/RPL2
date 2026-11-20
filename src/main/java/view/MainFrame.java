@@ -1,7 +1,10 @@
 package view;
 
 import model.Game;
+import net.sf.jasperreports.engine.JasperPrint;
+import net.sf.jasperreports.view.JasperViewer;
 import service.GameService;
+import service.ReportService;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -69,6 +72,7 @@ public class MainFrame extends JFrame {
     private static final Color TEAL = new Color(0x16b195);
 
     private final GameService gameService;
+    private final ReportService reportService;
 
     // ---- Home ----
     private final JPanel cardsRow = new JPanel(null) {
@@ -100,8 +104,9 @@ public class MainFrame extends JFrame {
     private final JTextField searchField = new JTextField();
     private final JComboBox<String> genreFilter = new JComboBox<>();
 
-    public MainFrame(GameService gameService) {
+    public MainFrame(GameService gameService, ReportService reportService) {
         this.gameService = gameService;
+        this.reportService = reportService;
 
         setTitle("Yeyodra");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
@@ -123,10 +128,14 @@ public class MainFrame extends JFrame {
         navBar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(255, 255, 255, 22)));
         JButton navHome = navButton("Home");
         JButton navManage = navButton("Kelola Game");
+        JButton navReport = navButton("Cetak Laporan");
         navHome.addActionListener(e -> { cl.show(content, "home"); setNavActive(navHome, navManage, true); });
         navManage.addActionListener(e -> { cl.show(content, "manage"); setNavActive(navHome, navManage, false); });
+        navReport.addActionListener(e -> openReport(navReport));
         navBar.add(navHome);
         navBar.add(navManage);
+        navBar.add(Box.createHorizontalStrut(12));
+        navBar.add(navReport);
 
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(BG);
@@ -587,6 +596,36 @@ public class MainFrame extends JFrame {
             JOptionPane.showMessageDialog(this, "Gagal menjalankan game:\n" + ex.getMessage(),
                     "Error", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void openReport(JButton trigger) {
+        trigger.setEnabled(false);
+        String originalText = trigger.getText();
+        trigger.setText("Memuat Laporan\u2026");
+
+        new SwingWorker<JasperPrint, Void>() {
+            @Override
+            protected JasperPrint doInBackground() throws Exception {
+                return reportService.buildGameReport();
+            }
+
+            @Override
+            protected void done() {
+                trigger.setEnabled(true);
+                trigger.setText(originalText);
+                try {
+                    JasperPrint print = get();
+                    JasperViewer viewer = new JasperViewer(print, false);
+                    viewer.setTitle("Laporan Daftar Game - Yeyodra");
+                    viewer.setVisible(true);
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    JOptionPane.showMessageDialog(MainFrame.this,
+                            "Gagal membuka laporan:\n" + cause.getMessage(),
+                            "Error Laporan", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }
 
     private void loadPreview() {
