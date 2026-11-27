@@ -9,12 +9,11 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import javax.swing.BorderFactory;
-import javax.swing.JComboBox;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
@@ -26,9 +25,13 @@ import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingWorker;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -37,10 +40,12 @@ import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.Image;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -51,28 +56,56 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * VIEW - jendela utama (Swing).
- *  - "Home"        : card carousel "Hot now" (data dari GameService).
- *  - "Kelola Game" : tabel + form untuk CRUD.
- *
- * View tidak menyentuh database; semua aksi diteruskan ke GameService.
+ * VIEW - jendela utama (Swing) dengan tema Obsidian Slate & Emerald.
+ *  - "Home"        : card carousel "HOT NOW" + Sorotan Game Terpilih.
+ *  - "Kelola Game" : tabel + form CRUD.
  */
 @Component
 @Lazy
 public class MainFrame extends JFrame {
 
     private static final int PER_PAGE = 4;
-    private static final int GAP = 16;
+    private static final int GAP = 14;
 
-    private static final Color BG = new Color(0x0a0a0a);
-    private static final Color SIDEBAR = new Color(0x0d0d0d);
-    private static final Color PANEL = new Color(0x121212);
-    private static final Color MUTED = new Color(0xf0f1f7);
-    private static final Color DIM = new Color(0x9a9ba4);
-    private static final Color TEAL = new Color(0x16b195);
+    // ---- Palet Obsidian Slate & Emerald (Atelier HANDOFF.md) ----
+    private static final Color BG = new Color(15, 18, 22);                  // #0F1216
+    private static final Color WELL = new Color(20, 24, 31);                // #14181F
+    private static final Color PANEL = new Color(26, 32, 41);               // #1A2029
+    private static final Color CONTROL = new Color(35, 43, 54);             // #232B36
+    private static final Color ZEBRA = new Color(23, 28, 36);               // #171C24
+    private static final Color ROW_SELECTED = new Color(21, 44, 38);        // #152C26
+    private static final Color BORDER = new Color(40, 49, 62);              // #28313E
+    private static final Color BORDER_STRONG = new Color(59, 72, 92);       // #3B485C
+    private static final Color INK_PRIMARY = new Color(241, 245, 249);      // #F1F5F9
+    private static final Color INK_SECONDARY = new Color(168, 181, 199);    // #A8B5C7
+    private static final Color INK_MUTED = new Color(133, 148, 168);        // #8594A8
+    private static final Color EMERALD = new Color(34, 197, 139);           // #22C58B
+    private static final Color EMERALD_BRIGHT = new Color(52, 211, 153);    // #34D399
+    private static final Color EMERALD_ON_PRIMARY = new Color(7, 26, 19);   // #071A13
+    private static final Color EMERALD_SOFT_BG = new Color(18, 43, 36);     // #122B24
+    private static final Color EMERALD_SOFT_INK = new Color(92, 225, 176);  // #5CE1B0
+    private static final Color SKY_BG = new Color(21, 40, 59);              // #15283B
+    private static final Color SKY_INK = new Color(124, 196, 250);          // #7CC4FA
+    private static final Color AMBER_BG = new Color(45, 35, 20);            // #2D2314
+    private static final Color AMBER_INK = new Color(244, 199, 107);        // #F4C76B
+    private static final Color DANGER_BG = new Color(54, 25, 32);           // #361920
+    private static final Color DANGER_BORDER = new Color(127, 47, 61);      // #7F2F3D
+    private static final Color DANGER_INK = new Color(255, 153, 166);       // #FF99A6
+
+    private static final Font FONT_UI = new Font("Segoe UI", Font.PLAIN, 13);
+    private static final Font FONT_UI_BOLD = new Font("Segoe UI", Font.BOLD, 13);
+    private static final Font FONT_LABEL = new Font("Segoe UI", Font.BOLD, 12);
+    private static final Font FONT_MONO = new Font("Consolas", Font.PLAIN, 12);
 
     private final GameService gameService;
     private final ReportService reportService;
+
+    private JPanel content;
+    private CardLayout cardLayout;
+    private JButton navHome;
+    private JButton navManage;
+    private final JLabel navCountLabel = new JLabel("0 Game");
+    private final JLabel statusLeftLabel = new JLabel("SQLite terhubung");
 
     // ---- Home ----
     private final JPanel cardsRow = new JPanel(null) {
@@ -83,7 +116,22 @@ public class MainFrame extends JFrame {
     private final JButton next = new JButton("\u203A");
     private final CardPanel[] slots = new CardPanel[PER_PAGE];
     private List<Game> homeGames = new ArrayList<>();
+    private Game highlightedGame;
     private int page = 0;
+
+    // Home — Sorotan Game Terpilih
+    private final JLabel heroPoster = new JLabel("Pilih game", SwingConstants.CENTER);
+    private final JLabel heroGenrePill = new JLabel("Genre");
+    private final JLabel heroExePill = new JLabel("EXE Belum Diatur");
+    private final JLabel heroTitle = new JLabel("Belum ada game");
+    private final JTextArea heroDesc = new JTextArea();
+    private final JLabel heroExePath = new JLabel("-");
+    private final JLabel heroMeta = new JLabel("ID Data: -   |   Steam AppID: -");
+    private final JButton heroLaunchBtn = new JButton("\u25B6  Jalankan Game");
+    private final JButton heroEditBtn = new JButton("Ubah di Kelola Game");
+    private final JLabel statTotalVal = new JLabel("0");
+    private final JLabel statReadyVal = new JLabel("0");
+    private final JLabel statMissingVal = new JLabel("0");
 
     // ---- Kelola Game ----
     private final DefaultTableModel tableModel =
@@ -91,15 +139,16 @@ public class MainFrame extends JFrame {
                 @Override public boolean isCellEditable(int r, int c) { return false; }
             };
     private final JTable table = new JTable(tableModel);
+    private final JLabel tableCountLabel = new JLabel("0 data \u00B7 SQLite");
+    private final JLabel formModeLabel = new JLabel("Mode Tambah");
     private final JTextField fAppId = new JTextField();
     private final JTextField fTitle = new JTextField();
     private final JTextField fGenre = new JTextField();
     private final JTextArea fDesc = new JTextArea(3, 20);
     private final JTextField fExe = new JTextField();
-    private final JLabel preview = new JLabel("Preview gambar", JLabel.CENTER);
+    private final JLabel preview = new JLabel("Preview gambar", SwingConstants.CENTER);
     private int selectedId = -1;
 
-    // Fitur pencarian & filter genre
     private static final String ALL_GENRES = "(Semua genre)";
     private final JTextField searchField = new JTextField();
     private final JComboBox<String> genreFilter = new JComboBox<>();
@@ -110,39 +159,29 @@ public class MainFrame extends JFrame {
 
         setTitle("Yeyodra");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setSize(1180, 680);
-        setMinimumSize(new Dimension(920, 560));
+        setSize(1280, 740);
+        setMinimumSize(new Dimension(1024, 620));
         setLocationRelativeTo(null);
 
         JPanel homePanel = buildHome();
         JPanel managePanel = buildManage();
 
-        JPanel content = new JPanel(new CardLayout());
+        cardLayout = new CardLayout();
+        content = new JPanel(cardLayout);
         content.setBackground(BG);
         content.add(homePanel, "home");
         content.add(managePanel, "manage");
-        CardLayout cl = (CardLayout) content.getLayout();
 
-        JPanel navBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 8));
-        navBar.setBackground(SIDEBAR);
-        navBar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(255, 255, 255, 22)));
-        JButton navHome = navButton("Home");
-        JButton navManage = navButton("Kelola Game");
-        JButton navReport = navButton("Cetak Laporan");
-        navHome.addActionListener(e -> { cl.show(content, "home"); setNavActive(navHome, navManage, true); });
-        navManage.addActionListener(e -> { cl.show(content, "manage"); setNavActive(navHome, navManage, false); });
-        navReport.addActionListener(e -> openReport(navReport));
-        navBar.add(navHome);
-        navBar.add(navManage);
-        navBar.add(Box.createHorizontalStrut(12));
-        navBar.add(navReport);
+        JPanel navBar = buildNavBar();
+        JPanel statusBar = buildStatusBar();
 
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(BG);
         root.add(navBar, BorderLayout.NORTH);
         root.add(content, BorderLayout.CENTER);
+        root.add(statusBar, BorderLayout.SOUTH);
         setContentPane(root);
-        setNavActive(navHome, navManage, true);
+        setNavActive(true);
 
         refreshGenres();
         reloadHome();
@@ -150,56 +189,188 @@ public class MainFrame extends JFrame {
         clearForm();
     }
 
+    private JPanel buildNavBar() {
+        JPanel navBar = new JPanel(new BorderLayout());
+        navBar.setBackground(PANEL);
+        navBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER),
+                BorderFactory.createEmptyBorder(8, 20, 8, 20)));
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        left.setOpaque(false);
+
+        JLabel brandIcon = new JLabel("Y", SwingConstants.CENTER);
+        brandIcon.setPreferredSize(new Dimension(28, 28));
+        brandIcon.setOpaque(true);
+        brandIcon.setBackground(EMERALD_SOFT_BG);
+        brandIcon.setForeground(EMERALD_BRIGHT);
+        brandIcon.setFont(new Font("Segoe UI", Font.BOLD, 14));
+        brandIcon.setBorder(BorderFactory.createLineBorder(EMERALD));
+
+        JLabel brand = new JLabel("Yeyodra");
+        brand.setForeground(INK_PRIMARY);
+        brand.setFont(new Font("Segoe UI", Font.BOLD, 15));
+
+        navHome = navButton("Home");
+        navManage = navButton("Kelola Game");
+        navHome.addActionListener(e -> { cardLayout.show(content, "home"); setNavActive(true); });
+        navManage.addActionListener(e -> { cardLayout.show(content, "manage"); setNavActive(false); });
+
+        left.add(brandIcon);
+        left.add(brand);
+        left.add(Box.createHorizontalStrut(12));
+        left.add(navHome);
+        left.add(navManage);
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        right.setOpaque(false);
+
+        navCountLabel.setOpaque(true);
+        navCountLabel.setBackground(WELL);
+        navCountLabel.setForeground(EMERALD_SOFT_INK);
+        navCountLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        navCountLabel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(5, 10, 5, 10)));
+
+        JButton navReport = new JButton("Cetak Laporan");
+        styleSecondaryButton(navReport);
+        navReport.addActionListener(e -> openReport(navReport));
+
+        right.add(navCountLabel);
+        right.add(navReport);
+
+        navBar.add(left, BorderLayout.WEST);
+        navBar.add(right, BorderLayout.EAST);
+        return navBar;
+    }
+
+    private JPanel buildStatusBar() {
+        JPanel bar = new JPanel(new BorderLayout());
+        bar.setBackground(PANEL);
+        bar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER),
+                BorderFactory.createEmptyBorder(6, 20, 6, 20)));
+
+        statusLeftLabel.setForeground(INK_MUTED);
+        statusLeftLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+
+        JLabel right = new JLabel("Yeyodra Desktop \u00B7 Java Swing + Spring + Hibernate");
+        right.setForeground(INK_MUTED);
+        right.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+
+        bar.add(statusLeftLabel, BorderLayout.WEST);
+        bar.add(right, BorderLayout.EAST);
+        return bar;
+    }
+
     private JButton navButton(String text) {
         JButton b = new JButton(text);
         b.setFocusPainted(false);
         b.setContentAreaFilled(false);
-        b.setBorderPainted(false);
         b.setOpaque(false);
-        b.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        b.setForeground(MUTED);
+        b.setFont(new Font("Segoe UI", Font.BOLD, 13));
+        b.setForeground(INK_SECONDARY);
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        b.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 14));
+        b.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         return b;
     }
 
-    private void setNavActive(JButton home, JButton manage, boolean homeActive) {
-        home.setForeground(homeActive ? TEAL : MUTED);
-        manage.setForeground(homeActive ? MUTED : TEAL);
+    private void setNavActive(boolean homeActive) {
+        navHome.setForeground(homeActive ? EMERALD_BRIGHT : INK_SECONDARY);
+        navHome.setBorder(homeActive
+                ? BorderFactory.createCompoundBorder(
+                        BorderFactory.createMatteBorder(0, 0, 2, 0, EMERALD),
+                        BorderFactory.createEmptyBorder(6, 10, 4, 10))
+                : BorderFactory.createEmptyBorder(6, 10, 6, 10));
+
+        navManage.setForeground(homeActive ? INK_SECONDARY : EMERALD_BRIGHT);
+        navManage.setBorder(!homeActive
+                ? BorderFactory.createCompoundBorder(
+                        BorderFactory.createMatteBorder(0, 0, 2, 0, EMERALD),
+                        BorderFactory.createEmptyBorder(6, 10, 4, 10))
+                : BorderFactory.createEmptyBorder(6, 10, 6, 10));
     }
 
-    private void styleButton(JButton b) {
-        b.setBackground(new Color(0x1c1c1c));
-        b.setForeground(MUTED);
+    private void stylePrimaryButton(JButton b) {
+        b.setBackground(EMERALD);
+        b.setForeground(EMERALD_ON_PRIMARY);
+        b.setFont(FONT_UI_BOLD);
+        b.setFocusPainted(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 14));
+    }
+
+    private void styleSecondaryButton(JButton b) {
+        b.setBackground(CONTROL);
+        b.setForeground(INK_PRIMARY);
+        b.setFont(FONT_UI_BOLD);
         b.setFocusPainted(false);
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(255, 255, 255, 38)),
-                BorderFactory.createEmptyBorder(5, 10, 5, 10)));
+                BorderFactory.createLineBorder(BORDER_STRONG),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
+    }
+
+    private void styleLaunchButton(JButton b) {
+        b.setBackground(EMERALD_SOFT_BG);
+        b.setForeground(EMERALD_SOFT_INK);
+        b.setFont(FONT_UI_BOLD);
+        b.setFocusPainted(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(EMERALD),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
+    }
+
+    private void styleDangerButton(JButton b) {
+        b.setBackground(DANGER_BG);
+        b.setForeground(DANGER_INK);
+        b.setFont(FONT_UI_BOLD);
+        b.setFocusPainted(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(DANGER_BORDER),
+                BorderFactory.createEmptyBorder(6, 12, 6, 12)));
+    }
+
+    private void stylePill(JLabel l, Color bg, Color fg) {
+        l.setOpaque(true);
+        l.setBackground(bg);
+        l.setForeground(fg);
+        l.setFont(new Font("Segoe UI", Font.BOLD, 11));
+        l.setBorder(BorderFactory.createEmptyBorder(3, 9, 3, 9));
     }
 
     // =====================================================================
-    //  HOME (carousel)
+    //  HOME (carousel + Sorotan Game Terpilih)
     // =====================================================================
 
     private JPanel buildHome() {
-        JPanel root = new JPanel(new BorderLayout());
+        JPanel root = new JPanel(new BorderLayout(0, 14));
         root.setBackground(BG);
-        root.setBorder(BorderFactory.createEmptyBorder(18, 40, 24, 40));
+        root.setBorder(BorderFactory.createEmptyBorder(16, 24, 16, 24));
 
+        // Header HOT NOW
         JPanel header = new JPanel(new BorderLayout());
         header.setOpaque(false);
-        header.setBorder(BorderFactory.createEmptyBorder(6, 0, 16, 0));
 
+        JPanel titleWrap = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        titleWrap.setOpaque(false);
         JLabel title = new JLabel("HOT NOW");
-        title.setForeground(MUTED);
-        title.setFont(new Font("Segoe UI", Font.BOLD, 22));
-        header.add(title, BorderLayout.WEST);
+        title.setForeground(INK_PRIMARY);
+        title.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        JLabel subtitle = new JLabel("Pilih kartu untuk melihat detail dan menjalankan game");
+        subtitle.setForeground(INK_MUTED);
+        subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        titleWrap.add(title);
+        titleWrap.add(subtitle);
+        header.add(titleWrap, BorderLayout.WEST);
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         right.setOpaque(false);
-        pageLabel.setForeground(DIM);
-        pageLabel.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        pageLabel.setForeground(INK_SECONDARY);
+        pageLabel.setFont(FONT_MONO);
         styleArrow(prev);
         styleArrow(next);
         prev.addActionListener(e -> { if (page > 0) { page--; refreshCards(); } });
@@ -209,23 +380,160 @@ public class MainFrame extends JFrame {
         right.add(next);
         header.add(right, BorderLayout.EAST);
 
-        root.add(header, BorderLayout.NORTH);
-
+        // Carousel row
         cardsRow.setOpaque(false);
+        cardsRow.setPreferredSize(new Dimension(0, 175));
         for (int i = 0; i < PER_PAGE; i++) {
+            final int slotIdx = i;
             slots[i] = new CardPanel();
+            slots[i].addMouseListener(new MouseAdapter() {
+                @Override public void mouseClicked(MouseEvent e) {
+                    int idx = page * PER_PAGE + slotIdx;
+                    if (idx < homeGames.size()) {
+                        selectHighlightedGame(homeGames.get(idx));
+                    }
+                }
+            });
             cardsRow.add(slots[i]);
         }
-        root.add(cardsRow, BorderLayout.CENTER);
+
+        JPanel topSection = new JPanel(new BorderLayout(0, 10));
+        topSection.setOpaque(false);
+        topSection.add(header, BorderLayout.NORTH);
+        topSection.add(cardsRow, BorderLayout.CENTER);
+        root.add(topSection, BorderLayout.NORTH);
+
+        // Sorotan Game Terpilih
+        JPanel heroCard = buildHeroPanel();
+        root.add(heroCard, BorderLayout.CENTER);
+
+        // Stat cards bottom
+        JPanel statsRow = new JPanel(new GridLayout(1, 3, 14, 0));
+        statsRow.setOpaque(false);
+        statsRow.add(buildStatCard("Total Game di Pustaka", statTotalVal, INK_PRIMARY));
+        statsRow.add(buildStatCard("Siap Dijalankan (.exe terisi)", statReadyVal, EMERALD_BRIGHT));
+        statsRow.add(buildStatCard("Perlu Atur Path .exe", statMissingVal, AMBER_INK));
+        root.add(statsRow, BorderLayout.SOUTH);
+
         return root;
     }
 
+    private JPanel buildHeroPanel() {
+        JPanel card = new JPanel(new BorderLayout(20, 0));
+        card.setBackground(PANEL);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(18, 20, 18, 20)));
+
+        // Left: Poster + Meta
+        JPanel left = new JPanel(new BorderLayout(0, 8));
+        left.setOpaque(false);
+        left.setPreferredSize(new Dimension(340, 0));
+
+        heroPoster.setOpaque(true);
+        heroPoster.setBackground(WELL);
+        heroPoster.setForeground(INK_MUTED);
+        heroPoster.setBorder(BorderFactory.createLineBorder(BORDER_STRONG));
+        heroPoster.setPreferredSize(new Dimension(340, 165));
+
+        heroMeta.setForeground(INK_MUTED);
+        heroMeta.setFont(FONT_MONO);
+
+        left.add(heroPoster, BorderLayout.CENTER);
+        left.add(heroMeta, BorderLayout.SOUTH);
+
+        // Right: Details + Actions
+        JPanel right = new JPanel();
+        right.setOpaque(false);
+        right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
+
+        JPanel pills = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        pills.setOpaque(false);
+        pills.setAlignmentX(LEFT_ALIGNMENT);
+        stylePill(heroGenrePill, EMERALD_SOFT_BG, EMERALD_SOFT_INK);
+        stylePill(heroExePill, AMBER_BG, AMBER_INK);
+        pills.add(heroGenrePill);
+        pills.add(heroExePill);
+
+        heroTitle.setForeground(INK_PRIMARY);
+        heroTitle.setFont(new Font("Segoe UI", Font.BOLD, 22));
+        heroTitle.setAlignmentX(LEFT_ALIGNMENT);
+
+        heroDesc.setEditable(false);
+        heroDesc.setLineWrap(true);
+        heroDesc.setWrapStyleWord(true);
+        heroDesc.setOpaque(false);
+        heroDesc.setForeground(INK_SECONDARY);
+        heroDesc.setFont(FONT_UI);
+        heroDesc.setAlignmentX(LEFT_ALIGNMENT);
+        heroDesc.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+
+        JPanel exeBox = new JPanel(new BorderLayout(0, 3));
+        exeBox.setBackground(WELL);
+        exeBox.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+        exeBox.setAlignmentX(LEFT_ALIGNMENT);
+        exeBox.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
+        JLabel exeLbl = new JLabel("Path Executable (.exe)");
+        exeLbl.setForeground(INK_MUTED);
+        exeLbl.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        heroExePath.setForeground(INK_PRIMARY);
+        heroExePath.setFont(FONT_MONO);
+        exeBox.add(exeLbl, BorderLayout.NORTH);
+        exeBox.add(heroExePath, BorderLayout.CENTER);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        actions.setOpaque(false);
+        actions.setAlignmentX(LEFT_ALIGNMENT);
+        stylePrimaryButton(heroLaunchBtn);
+        styleSecondaryButton(heroEditBtn);
+        heroLaunchBtn.addActionListener(e -> {
+            if (highlightedGame != null) runExePath(highlightedGame.getExePath());
+        });
+        heroEditBtn.addActionListener(e -> {
+            if (highlightedGame != null) openInManage(highlightedGame);
+        });
+        actions.add(heroLaunchBtn);
+        actions.add(heroEditBtn);
+
+        right.add(pills);
+        right.add(Box.createVerticalStrut(8));
+        right.add(heroTitle);
+        right.add(Box.createVerticalStrut(6));
+        right.add(heroDesc);
+        right.add(Box.createVerticalStrut(10));
+        right.add(exeBox);
+        right.add(Box.createVerticalStrut(14));
+        right.add(actions);
+
+        card.add(left, BorderLayout.WEST);
+        card.add(right, BorderLayout.CENTER);
+        return card;
+    }
+
+    private JPanel buildStatCard(String labelText, JLabel valueLabel, Color accent) {
+        JPanel p = new JPanel(new BorderLayout());
+        p.setBackground(PANEL);
+        p.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+        JLabel l = new JLabel(labelText);
+        l.setForeground(INK_SECONDARY);
+        l.setFont(FONT_UI);
+        valueLabel.setForeground(accent);
+        valueLabel.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        p.add(l, BorderLayout.WEST);
+        p.add(valueLabel, BorderLayout.EAST);
+        return p;
+    }
+
     private void styleArrow(JButton b) {
-        b.setPreferredSize(new Dimension(34, 34));
+        b.setPreferredSize(new Dimension(34, 32));
         b.setFocusPainted(false);
-        b.setBackground(new Color(0x1c1c1c));
-        b.setForeground(MUTED);
-        b.setBorder(BorderFactory.createLineBorder(new Color(255, 255, 255, 40)));
+        b.setBackground(CONTROL);
+        b.setForeground(INK_PRIMARY);
+        b.setBorder(BorderFactory.createLineBorder(BORDER_STRONG));
         b.setFont(new Font("Segoe UI", Font.BOLD, 16));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     }
@@ -237,13 +545,121 @@ public class MainFrame extends JFrame {
     private void reloadHome() {
         homeGames = gameService.getAllGames();
         page = 0;
+        updateStats();
+        if (!homeGames.isEmpty()) {
+            if (highlightedGame == null) {
+                selectHighlightedGame(homeGames.get(0));
+            } else {
+                Game refreshed = homeGames.stream()
+                        .filter(g -> g.getId() == highlightedGame.getId())
+                        .findFirst()
+                        .orElse(homeGames.get(0));
+                selectHighlightedGame(refreshed);
+            }
+        } else {
+            selectHighlightedGame(null);
+        }
         refreshCards();
+    }
+
+    private void updateStats() {
+        int total = homeGames.size();
+        int ready = 0;
+        for (Game g : homeGames) {
+            if (g.getExePath() != null && !g.getExePath().trim().isEmpty()) ready++;
+        }
+        int missing = total - ready;
+        statTotalVal.setText(String.valueOf(total));
+        statReadyVal.setText(String.valueOf(ready));
+        statMissingVal.setText(String.valueOf(missing));
+        navCountLabel.setText("\u25CF  " + total + " Game");
+        statusLeftLabel.setText("\u25CF  SQLite terhubung \u00B7 " + total + " game tersimpan \u00B7 " + ready + " siap dijalankan");
+    }
+
+    private void selectHighlightedGame(Game g) {
+        this.highlightedGame = g;
+        for (CardPanel slot : slots) {
+            slot.setSelected(g != null && slot.game != null && slot.game.getId() == g.getId());
+        }
+        if (g == null) {
+            heroTitle.setText("Belum ada game");
+            heroDesc.setText("Tambahkan game baru melalui tab Kelola Game.");
+            heroExePath.setText("-");
+            heroMeta.setText("ID Data: -   |   Steam AppID: -");
+            heroPoster.setIcon(null);
+            heroPoster.setText("Belum ada poster");
+            heroLaunchBtn.setEnabled(false);
+            return;
+        }
+        heroTitle.setText(g.getTitle());
+        String desc = (g.getDescription() == null || g.getDescription().isBlank())
+                ? "Belum ada deskripsi untuk game ini." : g.getDescription();
+        heroDesc.setText(desc);
+
+        String genre = (g.getGenre() == null || g.getGenre().isBlank()) ? "Umum" : g.getGenre();
+        heroGenrePill.setText(genre);
+        applyGenrePillStyle(heroGenrePill, genre);
+
+        boolean hasExe = g.getExePath() != null && !g.getExePath().trim().isEmpty();
+        heroExePill.setText(hasExe ? "EXE Siap" : "EXE Belum Diatur");
+        stylePill(heroExePill, hasExe ? EMERALD_SOFT_BG : AMBER_BG, hasExe ? EMERALD_SOFT_INK : AMBER_INK);
+        heroExePath.setText(hasExe ? g.getExePath() : "Belum diatur \u2014 klik 'Ubah di Kelola Game' untuk memilih file .exe");
+        heroLaunchBtn.setEnabled(hasExe);
+        heroMeta.setText("ID Data: #" + g.getId() + "   |   Steam AppID: " + g.getAppId());
+
+        heroPoster.setIcon(null);
+        heroPoster.setText("Memuat poster\u2026");
+        final Game target = g;
+        new SwingWorker<BufferedImage, Void>() {
+            @Override protected BufferedImage doInBackground() {
+                return SteamImage.load(SteamImage.cardUrls(target));
+            }
+            @Override protected void done() {
+                try {
+                    BufferedImage img = get();
+                    if (highlightedGame == target && img != null) {
+                        heroPoster.setText("");
+                        heroPoster.setIcon(new ImageIcon(img.getScaledInstance(340, 165, Image.SCALE_SMOOTH)));
+                    } else if (highlightedGame == target) {
+                        heroPoster.setText("Poster tidak tersedia");
+                    }
+                } catch (Exception ignored) {
+                    if (highlightedGame == target) heroPoster.setText("Gagal memuat poster");
+                }
+            }
+        }.execute();
+    }
+
+    private void applyGenrePillStyle(JLabel pill, String genre) {
+        String low = genre == null ? "" : genre.toLowerCase();
+        if (low.contains("action")) {
+            stylePill(pill, SKY_BG, SKY_INK);
+        } else if (low.contains("adventure")) {
+            stylePill(pill, AMBER_BG, AMBER_INK);
+        } else {
+            stylePill(pill, EMERALD_SOFT_BG, EMERALD_SOFT_INK);
+        }
+    }
+
+    private void openInManage(Game g) {
+        cardLayout.show(content, "manage");
+        setNavActive(false);
+        for (int i = 0; i < tableModel.getRowCount(); i++) {
+            int id = Integer.parseInt(String.valueOf(tableModel.getValueAt(i, 0)));
+            if (id == g.getId()) {
+                table.setRowSelectionInterval(i, i);
+                table.scrollRectToVisible(table.getCellRect(i, 0, true));
+                break;
+            }
+        }
     }
 
     private void refreshCards() {
         for (int i = 0; i < PER_PAGE; i++) {
             int idx = page * PER_PAGE + i;
-            slots[i].setGame(idx < homeGames.size() ? homeGames.get(idx) : null);
+            Game g = idx < homeGames.size() ? homeGames.get(idx) : null;
+            slots[i].setGame(g);
+            slots[i].setSelected(g != null && highlightedGame != null && g.getId() == highlightedGame.getId());
         }
         pageLabel.setText((page + 1) + " / " + (maxPage() + 1));
         prev.setEnabled(page > 0);
@@ -257,8 +673,8 @@ public class MainFrame extends JFrame {
         int rowH = cardsRow.getHeight();
         if (w <= 0 || rowH <= 0) return;
         int cardW = (w - GAP * (PER_PAGE - 1)) / PER_PAGE;
-        int cardH = (int) Math.round(cardW * 353.0 / 616.0); // 16:9
-        int h = Math.min(cardH, rowH);
+        int cardH = (int) Math.round(cardW * 215.0 / 460.0);
+        int h = Math.min(Math.max(cardH, 140), rowH);
         for (int i = 0; i < PER_PAGE; i++) {
             int x = i * (cardW + GAP);
             java.awt.Rectangle cur = slots[i].getBounds();
@@ -273,40 +689,58 @@ public class MainFrame extends JFrame {
     // =====================================================================
 
     private JPanel buildManage() {
-        JPanel root = new JPanel(new BorderLayout(10, 10));
+        JPanel root = new JPanel(new BorderLayout(12, 12));
         root.setBackground(BG);
-        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        root.setBorder(BorderFactory.createEmptyBorder(14, 20, 14, 20));
 
-        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
-        toolbar.setOpaque(false);
+        // Toolbar card
+        JPanel toolbar = new JPanel(new BorderLayout());
+        toolbar.setBackground(PANEL);
+        toolbar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(10, 14, 10, 14)));
+
+        JPanel tbLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        tbLeft.setOpaque(false);
         JLabel t = new JLabel("KELOLA GAME");
-        t.setForeground(MUTED);
-        t.setFont(new Font("Segoe UI", Font.BOLD, 18));
+        t.setForeground(INK_PRIMARY);
+        t.setFont(new Font("Segoe UI", Font.BOLD, 16));
         JButton btnNew = new JButton("+ Tambah Baru");
         JButton btnRefresh = new JButton("Refresh");
-        styleButton(btnNew);
-        styleButton(btnRefresh);
+        stylePrimaryButton(btnNew);
+        styleSecondaryButton(btnRefresh);
         btnNew.addActionListener(e -> clearForm());
         btnRefresh.addActionListener(e -> reloadTable());
-        toolbar.add(t);
-        toolbar.add(Box.createHorizontalStrut(20));
-        toolbar.add(btnNew);
-        toolbar.add(btnRefresh);
+        tbLeft.add(t);
+        tbLeft.add(Box.createHorizontalStrut(8));
+        tbLeft.add(btnNew);
+        tbLeft.add(btnRefresh);
 
-        toolbar.add(Box.createHorizontalStrut(24));
+        JPanel tbRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        tbRight.setOpaque(false);
         JLabel cariLabel = new JLabel("Cari:");
-        cariLabel.setForeground(DIM);
-        toolbar.add(cariLabel);
-        searchField.setPreferredSize(new Dimension(190, 28));
+        cariLabel.setForeground(INK_SECONDARY);
+        cariLabel.setFont(FONT_LABEL);
+        searchField.setPreferredSize(new Dimension(200, 32));
         styleField(searchField);
-        searchField.setToolTipText("Cari judul game...");
-        toolbar.add(searchField);
+        searchField.setToolTipText("Cari judul atau AppID...");
 
         JLabel genreLabel = new JLabel("Genre:");
-        genreLabel.setForeground(DIM);
-        toolbar.add(genreLabel);
-        genreFilter.setPreferredSize(new Dimension(150, 28));
-        toolbar.add(genreFilter);
+        genreLabel.setForeground(INK_SECONDARY);
+        genreLabel.setFont(FONT_LABEL);
+        genreFilter.setPreferredSize(new Dimension(150, 32));
+        genreFilter.setBackground(CONTROL);
+        genreFilter.setForeground(INK_PRIMARY);
+        genreFilter.setFont(FONT_UI);
+
+        tbRight.add(cariLabel);
+        tbRight.add(searchField);
+        tbRight.add(Box.createHorizontalStrut(6));
+        tbRight.add(genreLabel);
+        tbRight.add(genreFilter);
+
+        toolbar.add(tbLeft, BorderLayout.WEST);
+        toolbar.add(tbRight, BorderLayout.EAST);
 
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent e) { reloadTable(); }
@@ -317,33 +751,94 @@ public class MainFrame extends JFrame {
 
         root.add(toolbar, BorderLayout.NORTH);
 
-        table.setRowHeight(26);
-        table.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        table.setBackground(PANEL);
-        table.setForeground(MUTED);
-        table.setSelectionBackground(TEAL);
-        table.setSelectionForeground(Color.BLACK);
-        table.setShowGrid(false);
+        // Left: Table panel
+        JPanel tableCard = new JPanel(new BorderLayout());
+        tableCard.setBackground(PANEL);
+        tableCard.setBorder(BorderFactory.createLineBorder(BORDER));
+
+        JPanel tableHeaderBar = new JPanel(new BorderLayout());
+        tableHeaderBar.setBackground(PANEL);
+        tableHeaderBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER),
+                BorderFactory.createEmptyBorder(10, 14, 10, 14)));
+        JLabel tableTitle = new JLabel("Daftar Game");
+        tableTitle.setForeground(INK_PRIMARY);
+        tableTitle.setFont(new Font("Segoe UI", Font.BOLD, 15));
+        tableCountLabel.setForeground(INK_MUTED);
+        tableCountLabel.setFont(FONT_MONO);
+        tableHeaderBar.add(tableTitle, BorderLayout.WEST);
+        tableHeaderBar.add(tableCountLabel, BorderLayout.EAST);
+
+        table.setRowHeight(36);
+        table.setFont(FONT_UI);
+        table.setBackground(WELL);
+        table.setForeground(INK_PRIMARY);
+        table.setSelectionBackground(ROW_SELECTED);
+        table.setSelectionForeground(INK_PRIMARY);
+        table.setShowHorizontalLines(true);
+        table.setShowVerticalLines(false);
+        table.setGridColor(BORDER);
         table.setIntercellSpacing(new Dimension(0, 1));
         table.getTableHeader().setReorderingAllowed(false);
-        table.getTableHeader().setBackground(new Color(0x1a1a1a));
-        table.getTableHeader().setForeground(MUTED);
-        table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
+        table.getTableHeader().setBackground(CONTROL);
+        table.getTableHeader().setForeground(INK_SECONDARY);
+        table.getTableHeader().setFont(FONT_LABEL);
+        table.getTableHeader().setPreferredSize(new Dimension(0, 34));
         table.getColumnModel().getColumn(0).setMaxWidth(48);
+        table.getColumnModel().getColumn(1).setPreferredWidth(90);
+        table.getColumnModel().getColumn(2).setPreferredWidth(210);
+        table.getColumnModel().getColumn(3).setPreferredWidth(95);
+        table.getColumnModel().getColumn(4).setPreferredWidth(110);
+
+        table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
+            @Override
+            public java.awt.Component getTableCellRendererComponent(
+                    JTable tbl, Object value, boolean isSelected, boolean hasFocus, int row, int col) {
+                JLabel c = (JLabel) super.getTableCellRendererComponent(tbl, value, isSelected, hasFocus, row, col);
+                c.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+                if (isSelected) {
+                    c.setBackground(ROW_SELECTED);
+                    c.setForeground(INK_PRIMARY);
+                } else {
+                    c.setBackground(row % 2 == 0 ? WELL : ZEBRA);
+                    c.setForeground(INK_PRIMARY);
+                }
+                if (col == 0 || col == 1) {
+                    c.setFont(FONT_MONO);
+                    c.setForeground(isSelected ? EMERALD_BRIGHT : INK_SECONDARY);
+                } else if (col == 2) {
+                    c.setFont(FONT_UI_BOLD);
+                } else if (col == 3) {
+                    c.setFont(FONT_LABEL);
+                    String g = value == null ? "" : value.toString().toLowerCase();
+                    if (g.contains("action")) c.setForeground(SKY_INK);
+                    else if (g.contains("adventure")) c.setForeground(AMBER_INK);
+                    else c.setForeground(EMERALD_SOFT_INK);
+                } else if (col == 4) {
+                    c.setFont(FONT_LABEL);
+                    boolean ready = value != null && !value.toString().trim().isEmpty();
+                    c.setText(ready ? "Siap" : "Belum diatur");
+                    c.setForeground(ready ? EMERALD_SOFT_INK : AMBER_INK);
+                }
+                return c;
+            }
+        });
+
         table.getSelectionModel().addListSelectionListener(this::onRowSelected);
         JScrollPane scroll = new JScrollPane(table);
-        scroll.setBackground(PANEL);
-        scroll.getViewport().setBackground(PANEL);
-        scroll.setBorder(BorderFactory.createTitledBorder(null, "Daftar Game",
-                javax.swing.border.TitledBorder.DEFAULT_JUSTIFICATION,
-                javax.swing.border.TitledBorder.DEFAULT_POSITION, null, DIM));
+        scroll.setBackground(WELL);
+        scroll.getViewport().setBackground(WELL);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+
+        tableCard.add(tableHeaderBar, BorderLayout.NORTH);
+        tableCard.add(scroll, BorderLayout.CENTER);
 
         JPanel form = buildForm();
-        form.setPreferredSize(new Dimension(380, 0));
+        form.setPreferredSize(new Dimension(400, 0));
 
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, scroll, form);
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, tableCard, form);
         split.setResizeWeight(1.0);
-        split.setDividerSize(8);
+        split.setDividerSize(10);
         split.setBorder(null);
         split.setOpaque(false);
         root.add(split, BorderLayout.CENTER);
@@ -355,18 +850,25 @@ public class MainFrame extends JFrame {
         form.setBackground(PANEL);
         form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
         form.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(255, 255, 255, 30)),
-                BorderFactory.createEmptyBorder(14, 14, 14, 14)));
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(14, 16, 14, 16)));
 
+        JPanel header = new JPanel(new BorderLayout());
+        header.setOpaque(false);
+        header.setAlignmentX(LEFT_ALIGNMENT);
+        header.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
         JLabel h = new JLabel("Data Game");
-        h.setForeground(MUTED);
+        h.setForeground(INK_PRIMARY);
         h.setFont(new Font("Segoe UI", Font.BOLD, 15));
-        h.setAlignmentX(LEFT_ALIGNMENT);
-        form.add(h);
-        form.add(Box.createVerticalStrut(10));
+        stylePill(formModeLabel, EMERALD_SOFT_BG, EMERALD_SOFT_INK);
+        header.add(h, BorderLayout.WEST);
+        header.add(formModeLabel, BorderLayout.EAST);
+        form.add(header);
+        form.add(Box.createVerticalStrut(12));
 
         form.add(label("Steam AppID (untuk gambar)"));
         styleField(fAppId);
+        fAppId.setFont(FONT_MONO);
         form.add(fAppId);
         form.add(Box.createVerticalStrut(8));
 
@@ -383,11 +885,13 @@ public class MainFrame extends JFrame {
         form.add(label("Deskripsi"));
         fDesc.setLineWrap(true);
         fDesc.setWrapStyleWord(true);
-        fDesc.setBackground(new Color(0x1c1c1c));
-        fDesc.setForeground(MUTED);
-        fDesc.setCaretColor(MUTED);
-        fDesc.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+        fDesc.setBackground(WELL);
+        fDesc.setForeground(INK_PRIMARY);
+        fDesc.setCaretColor(EMERALD);
+        fDesc.setFont(FONT_UI);
+        fDesc.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
         JScrollPane descScroll = new JScrollPane(fDesc);
+        descScroll.setBorder(BorderFactory.createLineBorder(BORDER_STRONG));
         descScroll.setAlignmentX(LEFT_ALIGNMENT);
         descScroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 70));
         form.add(descScroll);
@@ -398,36 +902,37 @@ public class MainFrame extends JFrame {
         exeRow.setOpaque(false);
         exeRow.setAlignmentX(LEFT_ALIGNMENT);
         styleField(fExe);
+        fExe.setFont(FONT_MONO);
         JButton browse = new JButton("Pilih\u2026");
-        styleButton(browse);
+        styleSecondaryButton(browse);
         browse.addActionListener(e -> browseExe());
         exeRow.add(fExe, BorderLayout.CENTER);
         exeRow.add(browse, BorderLayout.EAST);
-        exeRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+        exeRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
         form.add(exeRow);
         form.add(Box.createVerticalStrut(10));
 
-        preview.setPreferredSize(new Dimension(340, 160));
-        preview.setMaximumSize(new Dimension(Integer.MAX_VALUE, 170));
+        preview.setPreferredSize(new Dimension(350, 150));
+        preview.setMaximumSize(new Dimension(Integer.MAX_VALUE, 160));
         preview.setAlignmentX(LEFT_ALIGNMENT);
         preview.setOpaque(true);
-        preview.setBackground(new Color(0x0d0d0d));
-        preview.setForeground(DIM);
-        preview.setBorder(BorderFactory.createLineBorder(new Color(255, 255, 255, 25)));
+        preview.setBackground(WELL);
+        preview.setForeground(INK_MUTED);
+        preview.setBorder(BorderFactory.createLineBorder(BORDER_STRONG));
         form.add(preview);
-        form.add(Box.createVerticalStrut(10));
+        form.add(Box.createVerticalStrut(12));
 
-        JPanel buttons = new JPanel(new GridLayout(0, 2, 8, 8));
+        JPanel buttons = new JPanel(new GridLayout(2, 2, 8, 8));
         buttons.setOpaque(false);
         buttons.setAlignmentX(LEFT_ALIGNMENT);
         JButton btnPreview = new JButton("Lihat Gambar");
         JButton btnSave = new JButton("Simpan");
         JButton btnDelete = new JButton("Hapus");
-        JButton btnRun = new JButton("Jalankan Game");
-        styleButton(btnPreview);
-        styleButton(btnSave);
-        styleButton(btnDelete);
-        styleButton(btnRun);
+        JButton btnRun = new JButton("\u25B6  Jalankan Game");
+        styleSecondaryButton(btnPreview);
+        stylePrimaryButton(btnSave);
+        styleDangerButton(btnDelete);
+        styleLaunchButton(btnRun);
         btnPreview.addActionListener(e -> loadPreview());
         btnSave.addActionListener(e -> saveGame());
         btnDelete.addActionListener(e -> deleteGame());
@@ -436,7 +941,7 @@ public class MainFrame extends JFrame {
         buttons.add(btnSave);
         buttons.add(btnDelete);
         buttons.add(btnRun);
-        buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+        buttons.setMaximumSize(new Dimension(Integer.MAX_VALUE, 84));
         form.add(buttons);
 
         return form;
@@ -444,18 +949,22 @@ public class MainFrame extends JFrame {
 
     private JLabel label(String text) {
         JLabel l = new JLabel(text);
-        l.setForeground(DIM);
-        l.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        l.setForeground(INK_SECONDARY);
+        l.setFont(FONT_LABEL);
         l.setAlignmentX(LEFT_ALIGNMENT);
+        l.setBorder(BorderFactory.createEmptyBorder(0, 0, 3, 0));
         return l;
     }
 
     private void styleField(JTextField f) {
-        f.setBackground(new Color(0x1c1c1c));
-        f.setForeground(MUTED);
-        f.setCaretColor(MUTED);
-        f.setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 6));
-        f.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+        f.setBackground(WELL);
+        f.setForeground(INK_PRIMARY);
+        f.setCaretColor(EMERALD);
+        f.setFont(FONT_UI);
+        f.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_STRONG),
+                BorderFactory.createEmptyBorder(5, 8, 5, 8)));
+        f.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
         f.setAlignmentX(LEFT_ALIGNMENT);
     }
 
@@ -467,9 +976,11 @@ public class MainFrame extends JFrame {
             genre = sel.toString();
         }
         tableModel.setRowCount(0);
-        for (Game g : gameService.searchGames(keyword, genre)) {
+        List<Game> rows = gameService.searchGames(keyword, genre);
+        for (Game g : rows) {
             tableModel.addRow(new Object[]{g.getId(), g.getAppId(), g.getTitle(), g.getGenre(), g.getExePath()});
         }
+        tableCountLabel.setText(rows.size() + " data \u00B7 SQLite");
     }
 
     /** Isi ulang dropdown genre dari data terbaru. */
@@ -498,6 +1009,8 @@ public class MainFrame extends JFrame {
         Game g = gameService.getGame(id);
         if (g == null) return;
         selectedId = g.getId();
+        formModeLabel.setText("Mode Edit \u00B7 ID #" + selectedId);
+        stylePill(formModeLabel, EMERALD_SOFT_BG, EMERALD_SOFT_INK);
         fAppId.setText(g.getAppId());
         fTitle.setText(g.getTitle());
         fGenre.setText(g.getGenre());
@@ -509,6 +1022,8 @@ public class MainFrame extends JFrame {
     private void clearForm() {
         selectedId = -1;
         table.clearSelection();
+        formModeLabel.setText("Mode Tambah");
+        stylePill(formModeLabel, CONTROL, INK_SECONDARY);
         fAppId.setText("");
         fTitle.setText("");
         fGenre.setText("");
@@ -520,6 +1035,7 @@ public class MainFrame extends JFrame {
     }
 
     private void saveGame() {
+        boolean isNew = selectedId < 0;
         Game g = new Game();
         g.setId(selectedId);
         g.setAppId(fAppId.getText().trim());
@@ -528,7 +1044,7 @@ public class MainFrame extends JFrame {
         g.setDescription(fDesc.getText().trim());
         g.setExePath(fExe.getText().trim());
         try {
-            if (selectedId < 0) {
+            if (isNew) {
                 gameService.addGame(g);
             } else {
                 gameService.updateGame(g);
@@ -538,7 +1054,7 @@ public class MainFrame extends JFrame {
             reloadHome();
             clearForm();
             JOptionPane.showMessageDialog(this,
-                    selectedId < 0 ? "Game ditambahkan." : "Game diperbarui.",
+                    isNew ? "Game ditambahkan." : "Game diperbarui.",
                     "Info", JOptionPane.INFORMATION_MESSAGE);
         } catch (IllegalArgumentException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(),
@@ -578,7 +1094,11 @@ public class MainFrame extends JFrame {
     }
 
     private void runGame() {
-        String exe = fExe.getText().trim();
+        runExePath(fExe.getText());
+    }
+
+    private void runExePath(String rawPath) {
+        String exe = rawPath == null ? "" : rawPath.trim();
         if (exe.isEmpty()) {
             JOptionPane.showMessageDialog(this, "Path .exe belum diisi.",
                     "Peringatan", JOptionPane.WARNING_MESSAGE);
@@ -647,8 +1167,8 @@ public class MainFrame extends JFrame {
                     BufferedImage img = get();
                     if (img != null) {
                         preview.setText("");
-                        preview.setIcon(new javax.swing.ImageIcon(
-                                img.getScaledInstance(340, 160, java.awt.Image.SCALE_SMOOTH)));
+                        preview.setIcon(new ImageIcon(
+                                img.getScaledInstance(350, 150, Image.SCALE_SMOOTH)));
                     } else {
                         preview.setText("Gambar tidak ditemukan");
                     }
@@ -664,9 +1184,10 @@ public class MainFrame extends JFrame {
     // =====================================================================
 
     static class CardPanel extends JComponent {
-        private Game game;
+        Game game;
         private BufferedImage img;
         private boolean hover = false;
+        private boolean selected = false;
 
         CardPanel() {
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -674,6 +1195,11 @@ public class MainFrame extends JFrame {
                 @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
                 @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
             });
+        }
+
+        void setSelected(boolean selected) {
+            this.selected = selected;
+            repaint();
         }
 
         void setGame(Game g) {
@@ -700,9 +1226,9 @@ public class MainFrame extends JFrame {
 
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.clip(new RoundRectangle2D.Float(0, 0, w, h, 16, 16));
+            g2.clip(new RoundRectangle2D.Float(0, 0, w, h, 14, 14));
 
-            g2.setColor(new Color(0x111111));
+            g2.setColor(WELL);
             g2.fillRect(0, 0, w, h);
 
             if (img != null) {
@@ -713,33 +1239,57 @@ public class MainFrame extends JFrame {
                 else { dw = w; dh = (int) (w / ir); }
                 g2.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh, null);
             } else {
-                g2.setColor(DIM);
+                g2.setColor(INK_MUTED);
                 g2.setFont(new Font("Segoe UI", Font.PLAIN, 12));
                 g2.drawString("Memuat\u2026", 12, h / 2);
             }
 
             if (hover) {
-                g2.setColor(new Color(255, 255, 255, 16));
+                g2.setColor(new Color(255, 255, 255, 18));
                 g2.fillRect(0, 0, w, h);
             }
 
-            g2.setPaint(new GradientPaint(0, h - h / 2, new Color(0, 0, 0, 0), 0, h, new Color(0, 0, 0, 220)));
-            g2.fillRect(0, h - h / 2, w, h / 2);
+            // Dark scrim bottom
+            g2.setPaint(new GradientPaint(0, h / 2f, new Color(15, 18, 22, 0), 0, h, new Color(15, 18, 22, 235)));
+            g2.fillRect(0, h / 2, w, h - h / 2);
 
-            g2.setColor(Color.WHITE);
-            g2.setFont(new Font("Segoe UI", Font.BOLD, 15));
-            g2.drawString(game.getTitle(), 12, h - 16);
+            // Top-right EXE status badge
+            boolean hasExe = game.getExePath() != null && !game.getExePath().trim().isEmpty();
+            String exeText = hasExe ? "EXE Siap" : "EXE Belum Diatur";
+            g2.setFont(new Font("Segoe UI", Font.BOLD, 10));
+            FontMetrics fmExe = g2.getFontMetrics();
+            int ew = fmExe.stringWidth(exeText) + 14;
+            int eh = 20;
+            g2.setColor(new Color(15, 18, 22, 225));
+            g2.fillRoundRect(w - ew - 10, 10, ew, eh, 10, 10);
+            g2.setColor(hasExe ? EMERALD_SOFT_INK : AMBER_INK);
+            g2.drawString(exeText, w - ew - 3, 10 + fmExe.getAscent() + 3);
+
+            // Bottom-left genre pill with dark backdrop
             if (game.getGenre() != null && !game.getGenre().isEmpty()) {
-                g2.setColor(TEAL);
-                g2.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-                g2.drawString(game.getGenre(), 12, h - 34);
+                g2.setFont(new Font("Segoe UI", Font.BOLD, 10));
+                FontMetrics fmG = g2.getFontMetrics();
+                int gw = fmG.stringWidth(game.getGenre()) + 14;
+                int gh = 19;
+                int gy = h - 38 - gh;
+                g2.setColor(new Color(15, 18, 22, 230));
+                g2.fillRoundRect(12, gy, gw, gh, 10, 10);
+                String low = game.getGenre().toLowerCase();
+                g2.setColor(low.contains("action") ? SKY_INK : low.contains("adventure") ? AMBER_INK : EMERALD_SOFT_INK);
+                g2.drawString(game.getGenre(), 19, gy + fmG.getAscent() + 2);
             }
+
+            // Title
+            g2.setColor(INK_PRIMARY);
+            g2.setFont(new Font("Segoe UI", Font.BOLD, 14));
+            g2.drawString(game.getTitle(), 12, h - 14);
             g2.dispose();
 
+            // Border
             Graphics2D g3 = (Graphics2D) g.create();
             g3.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g3.setColor(hover ? TEAL : new Color(255, 255, 255, 28));
-            g3.drawRoundRect(1, 1, w - 2, h - 2, 16, 16);
+            g3.setColor(selected ? EMERALD : hover ? BORDER_STRONG : BORDER);
+            g3.drawRoundRect(1, 1, w - 2, h - 2, 14, 14);
             g3.dispose();
         }
     }

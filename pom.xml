@@ -67,6 +67,12 @@
             <artifactId>jasperreports-pdf</artifactId>
             <version>7.0.8</version>
         </dependency>
+        <!-- FlatLaf Dark Theme (Obsidian Slate & Emerald) -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>3.5.4</version>
+        </dependency>
     </dependencies>
 
     <build>
